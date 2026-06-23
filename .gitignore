@@ -1,0 +1,13 @@
+﻿/sim/
+/csrc/
+simv
+simv.daidir/
+*.log
+*.fsdb
+*.vpd
+*.key
+urgReport/
+novas.*
+verdiLog/
+__pycache__/
+_gentb_smoke_*/

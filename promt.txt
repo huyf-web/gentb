@@ -1,0 +1,54 @@
+﻿目标：根据要求输出一套SOC验证环境自动化脚本gentb
+
+工作约束：
+1. 工作完毕后要求整理一份脚本操作指南，以及一份环境结构说明出来，用中文说明，整理为txt格式，不要那么多`，#等符号
+2. 请你自带一份xlsx格式的demo文件，然后用户可以直接修改这份文件生成。要求你自己可以通过这份demo文件生成一个demo环境
+
+环境约束
+1.  VCS版本2022，UVM版本1.2，vcs2021的参考文档在桌面的vcs文档目录中vcs_2021，可以用作参考，只在我让你去参考的时候你才去翻阅这个文档，因为内容有点多
+
+2.  用户操作命令，
+make com：进行vcs两步法编译
+make run：进行仿真
+make verdi：打开verdi进行
+
+3. 执行操作的时候附加的命令
+cov=on/off：覆盖率开关
+xprop=on/off：xprop开关
+fsdb=on/off：波形开关
+seed=xxx：种子号
+
+4.期望根据用户输入的一份xlsx文件生成环境，xlsx的约束如下
+标签页为agent_define，这一页是用户定义环境用的，
+agent_define的第一行是大写，分别是AGENT_NAME：表示这是agent的名字、NUMBER：agent的数量、AGENT_TYPE：类型，可以是master或者slave、PROTOCAL_TYPE：表示这是否调用vip，这一列填写AXI，AHB，APB等等、REG_TYPE：表示这一列是否是寄存器配置接口、TO_RM：表示这一个接口是否需要送到refmodel、TOSB：表示这个接口是否需要送到scoreboard
+agent_define的PROTOCAL_TYPE是支持的VIP格式的话，则用VIP，如果不是，则需要额外定义一个页面标签，页面标签名称应该为AGENT_NAME
+页面标签为AGENT_NAME的页面，应该设置三列，分别是INOUT：指示信号方向、NAME：指示信号名称、WIDTH：指示信号位宽
+
+5. 生成的环境结构约定
+一般是符合业内规范即可
+目录结构是env，output，ral，sim，tb，tc。其中env即环境结构，output即仿真输出文件夹，ral即寄存器模型文件，sim即仿真目录，tb即顶层目录，tc即用例目录
+output里面是cov，csrc，log，wave等等，cov即覆盖率文件的位置，csrc即仿真生成的中间文件，log即仿真log的位置，wave就波形存在的位置
+集成vip进去，而不是自己单独开发axi，apb，ahb的agent，我们的环境里面已经有vip的。比如在$DESIGNWARE_HOME/vip/svt/amba_svt/V-2023.09/sverilog/include里面有svt_apb.uvm.pkg，同样的还有svt_axi.uvm.pkg，svt_ahb.uvm.pkg
+
+
+6. 脚本支持的功能约定
+支持-i ：后面跟xlsx文件的名称，支持绝对路径或者相对路径，脚本解析的就是这个xlsx文件
+支持-n ：后面跟想要生成的环境目录的名称，默认是autotb
+支持-d ：后面带dut顶层.v文件的绝对路径或者相对路径，然后脚本在生成环境的时候解析dut顶层的名称，然后生成例化好的dut名称，不用再关心内部信号，因为用户已经在xlsx文件里面定义好，脚本按照xlsx中定义的接口将其与tb环境中的接口做自动化连接，不带该参数，则不例化，如果有带vip的，那么在例化的时候生成标准的vip的接口。
+例如，有一个模块的顶层，里面有axi协议接口，apb协议接口，lcd接口，用户在xlsx文件里面定义了lcd接口，然后axi和apb示意用vip，那么脚本生成的环境中lcd接口是按照用户指定的信号来，而vip的接口则按照标准的协议接口来，而不用再关心dut顶层接口是如何命令的
+
+环境调试过程中的约束
+1. make com等仿真命令应该是在sim路径下执行
+2. Makefile最好小写，是makefile，此外内部的命令 com，run，all等命令这一行不要有tab，空格，定格写，避免环境识别失败
+3. 环境产生的sv文件，要求缩进工整，缩进是4个空格，不是tab，避免不同环境设置tab缩进不一。
+4. make clean的时候需要删除全部的中间文件
+5. 环境中没有set interface到vip里面，导致仿真出现fatal，vip报告没有set 接口，具体报错是在 uvm_test_top.env.svt_vip_env_apb_cfg_0_env这里，报错是 a virtual interface was not received either through the config db , or through the configuration object.
+6. 环境里面需要添加一个宏DESIGNWARE_INCDIR，就等于DESIGNWARE_HOME
+7. 环境里面还需要吃路径分别是$DESIGNWARE_HOME/vip/svt/，这个设置为$VIP_BASE，然后相对于$VIP_BASE的相对路径如 amba_svt/V-2023.09/sverilog/include, amb_svt/V2023.09/sverilog/src/vcs，common/U-2023.03/sverilog/include, common/U-2023.03/sverilog/src/vcs
+8. 此外还需要定义宏 uvm_packer_max_bytes=1500000
+9. 环境里面还需要支持vhdl的混合编译，rtl和vhdl的设计文件用户自己添加到filelist即可，不需要脚本自动执行 
+10. 检查vhdl的编译是否有问题，makefile脚本能否顺利编译和仿真
+11. 请做成分步编译，先编译vhdl文件，生成对应的analysis的log，然后通过vlogan编译产生analysis的log，最后通过vcs做elaboration。此外关于rtl的内容和tb的内容要分区编译，以便于在只修改了环境的时候提高编译速度
+其中，只有vlogan的时候需要区分tb和rtl，vhdlan的时候只有rtl
+12. 不要在makefile的命令com，run，all等等里面加入太复杂的逻辑，包括条件逻辑，变量声明，等等，只要做变量的拼凑即可
+13. 不要在makefile里面调用那么多run_vhdlan.sh，run_vlogan_flist.sh， check_svt.sh

@@ -1,0 +1,11 @@
+output/
+sim/simv
+simv
+simv.daidir/
+*.log
+*.fsdb
+*.vpd
+*.key
+urgReport/
+novas.*
+verdiLog/

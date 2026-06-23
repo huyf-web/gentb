@@ -1,0 +1,10 @@
++incdir+../tb
++incdir+../tb/interfaces
++incdir+../tb/pkg
++incdir+../env
++incdir+../tc
++incdir+../ral
+../tb/interfaces/clk_rst_if.sv
+../tb/interfaces/gpio_if.sv
+../tb/pkg/autotb_pkg.sv
+../tb/tb_top.sv

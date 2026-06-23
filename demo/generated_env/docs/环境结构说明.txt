@@ -1,0 +1,70 @@
+生成环境结构说明
+
+概览
+
+DUT 例化：有
+
+VIP 协议：APB
+
+VIP agents：apb_cfg
+
+自定义 agents：gpio
+
+目录树
+
+README.txt
+docs/
+  gentb操作指南.txt
+  环境结构说明.txt
+env/
+output/
+  cov/
+  csrc/
+  log/
+  wave/
+ral/
+sim/
+  makefile
+  synopsys_sim.setup
+  filelist/
+    rtl.f
+    tb.f
+    vhdl.f
+tb/
+  dut/
+  interfaces/
+  pkg/
+  tb_top.sv
+tc/
+
+关键文件
+
+sim/makefile：VCS编译、仿真、Verdi和clean入口
+sim/filelist/rtl.f：DUT及额外RTL filelist，由用户维护
+sim/filelist/tb.f：生成的testbench filelist
+sim/filelist/vhdl.f：VHDL源文件filelist，由用户维护
+sim/synopsys_sim.setup：WORK、RTLLIB、TBLIB逻辑库映射
+tb/tb_top.sv：按xlsx和VIP标准信号连接接口、可选DUT例化和UVM启动入口
+tb/pkg/autotb_pkg.sv：UVM package和SVT VIP import
+env/autotb_env.sv：顶层UVM env
+env/autotb_svt_vip_env.sv：使用AXI/AHB/APB时生成的SVT VIP wrapper env
+tb/interfaces/*.sv：时钟复位接口和自定义协议接口
+tc/autotb_smoke_test.sv：基础smoke test
+
+VIP集成
+
+AXI/AHB/APB由AMBA_SVT_INC下的SVT VIP package提供。
+自定义协议接口由xlsx中与AGENT_NAME同名的sheet生成。
+
+DUT连接
+
+-d只读取DUT顶层module名称，不解析端口列表。
+自定义端口来自xlsx的NAME列，VIP端口来自协议标准信号。
+额外RTL和VHDL路径由用户分别维护在rtl.f和vhdl.f。
+
+分步与分区编译
+
+vhdlan分析VHDL到WORK，vlogan分别分析RTL和TB到RTLLIB、TBLIB，
+vcs最后执行elaboration，并依次搜索TBLIB、RTLLIB和WORK。
+partitionlib保存VCS分区编译数据，
+RTL和验证环境使用独立逻辑库，便于只修改TB时复用RTL分析结果。

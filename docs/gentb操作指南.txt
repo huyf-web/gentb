@@ -1,0 +1,261 @@
+gentb脚本操作指南
+
+一、脚本用途
+
+gentb.py用于根据用户提供的xlsx文件自动生成一套SOC UVM验证环境。
+
+当agent_define中的PROTOCAL_TYPE填写AXI、AHB、APB时，脚本会集成
+Synopsys DesignWare SVT AMBA VIP，不会自行开发AXI、AHB、APB agent。
+
+二、使用前准备
+
+1. Python 3.8或更新版本
+2. VCS 2022
+3. UVM 1.2
+4. 如果使用AXI、AHB、APB VIP，需要设置DESIGNWARE_HOME
+
+默认SVT VIP路径如下：
+
+$(DESIGNWARE_HOME)/vip/svt/amba_svt/V-2023.09/sverilog/include
+
+如果VIP版本或路径不同，可以在执行make时覆盖：
+
+make com AMBA_SVT_VER=V-2023.09
+make com AMBA_SVT_HOME=/path/to/amba_svt/V-2023.09
+
+三、xlsx输入格式
+
+xlsx文件必须包含agent_define标签页。
+
+agent_define第一行必须包含以下大写表头：
+
+AGENT_NAME NUMBER AGENT_TYPE PROTOCAL_TYPE REG_TYPE TO_RM TOSB
+
+字段说明：
+
+AGENT_NAME：agent基础名称
+NUMBER：agent数量
+AGENT_TYPE：agent类型，填写master或slave
+PROTOCAL_TYPE：协议类型，填写AXI、AHB、APB或自定义协议名
+REG_TYPE：该接口是否用于寄存器配置
+TO_RM：该接口是否需要送到refmodel
+TOSB：该接口是否需要送到scoreboard
+
+如果PROTOCAL_TYPE不是AXI、AHB、APB，需要额外增加一个与AGENT_NAME同名的
+标签页。该标签页必须包含以下三列：
+
+INOUT NAME WIDTH
+
+字段说明：
+
+INOUT：信号方向，填写input、output或inout
+NAME：信号名称
+WIDTH：信号位宽，例如1、32、[31:0]
+
+四、生成环境
+
+使用默认输出目录autotb：
+
+python gentb.py -i spec.xlsx
+
+指定输出目录：
+
+python gentb.py -i spec.xlsx -n autotb
+
+指定DUT顶层文件并自动生成DUT例化：
+
+python gentb.py -i spec.xlsx -n autotb -d rtl/soc_top.sv
+
+覆盖已有输出目录：
+
+python gentb.py -i spec.xlsx -n autotb --force
+
+Windows入口：
+
+gentb.bat -i spec.xlsx -n autotb -d rtl/soc_top.sv
+
+Linux或EDA环境入口：
+
+./gentb -i spec.xlsx -n autotb -d rtl/soc_top.sv
+
+五、编译和仿真
+
+进入生成目录：
+
+cd autotb/sim
+
+编译：
+
+make com
+
+运行仿真：
+
+make run
+
+打开Verdi：
+
+make verdi
+
+常用开关：
+
+make com cov=on xprop=on fsdb=on
+make run seed=123 cov=on fsdb=on
+make verdi fsdb=on seed=123
+
+六、注意事项
+
+1. AXI、AHB、APB通过SVT VIP集成，不生成自研协议agent。
+2. 自定义协议会根据同名sheet生成SystemVerilog interface。
+3. 未使用-d参数时，生成的tb_top.sv不会例化DUT。
+4. 生成环境提供基础UVM框架，具体VIP配置、序列、寄存器模型和scoreboard逻辑
+   可以在生成后继续扩展。
+
+
+七、使用自带Demo
+
+项目自带可直接修改的xlsx示例：demo/demo_soc.xlsx
+
+示例DUT：demo/demo_dut.sv
+
+生成命令：
+
+python gentb.py -i demo/demo_soc.xlsx -n demo/generated_env -d demo/demo_dut.sv --force
+
+已生成的示例环境位于demo/generated_env。执行仿真命令前进入demo/generated_env/sim。
+
+八、仿真目录和makefile约束
+
+生成的makefile文件位于sim目录，文件名为小写makefile。
+
+执行方式：
+
+cd autotb/sim
+make com
+make run
+make verdi
+make clean
+
+make clean会删除output目录以及sim下的VCS中间文件，但保留makefile和filelist。
+
+使用VIP时，makefile会设置VIP_BASE、AMBA_SVT_INC、AMBA_SVT_VCS_SRC、COMMON_SVT_INC和COMMON_SVT_VCS_SRC，并定义DEGISNWARE_INCDIR、DESIGNWARE_INCDIR、UVM_PACKER_MAX_BYTES。
+
+九、DUT接口连接规则
+
+-d参数只解析DUT文件中的顶层module名称，不解析、猜测或匹配DUT端口声明。
+
+自定义接口的DUT端口名直接取xlsx对应sheet中的NAME列，连接到生成的interface同名信号。
+AXI、AHB、APB使用SVT VIP interface，DUT端口按照协议标准信号名生成，例如APB的
+pclk、presetn、psel、penable、pwrite、paddr、pwdata、pready、prdata、pslverr。
+
+生成器还提供公共clk和rst_n连接。XLSX中的接口和信号定义应与DUT顶层端口契约一致。
+当多个接口存在同名信号时，生成器使用接口实例名前缀消歧，例如apb_cfg_0_psel。
+
+十、VHDL混合编译
+
+gentb不通过命令行复制或自动加入额外RTL、VHDL源文件。用户生成环境后自行维护：
+
+sim/filelist/rtl.f：加入额外Verilog或SystemVerilog设计文件
+sim/filelist/vhdl.f：加入VHDL设计文件
+
+filelist中的相对路径以sim目录为基准。例如：
+
+../tb/dut/demo_vhdl_block.vhd
+
+执行make com时，sim/makefile先调用vhdlan把vhdl.f中的文件分析到WORK库，
+然后用vlogan分别分析rtl.f和tb.f，最后由vcs完成混合语言elaboration。
+com_vhdl直接调用vhdlan，因此vhdl.f必须是有效filelist；多个列表可用VHDL_ARGS="-f /path/a.f -f /path/b.f"传入。详细阶段和日志见“十二、分步与分区编译”。
+
+WORK逻辑库通过sim/synopsys_sim.setup映射到sim/work目录。
+make clean会删除sim/work、AN.DB和其他VHDL中间文件。
+十一、VHDLROTNOFILE排查
+
+如果vhdlan报告VHDLROTNOFILE或file cannot be opened，但复制报错路径后gvim可以打开，
+常见原因不是路径主体错误，而是vhdl.f中存在不可见字符：
+
+1. Windows CRLF留下的回车字符
+2. UTF-8 BOM
+3. 路径首尾空格
+4. 含空格路径被shell拆成多个参数
+5. 仿真进程所在机器或账号没有读取权限
+
+makefile不再使用辅助脚本预处理filelist，vhdlan会直接读取VHDL_ARGS。
+因此应先用下面的命令检查不可见字符和读取权限：
+仍然报错时，应在运行make com的同一台机器、同一账号和sim目录下检查：
+
+ls -l 绝对路径
+test -r 绝对路径
+sed -n l filelist/vhdl.f
+
+sed -n l可以显示行尾回车等隐藏字符。网络挂载路径还需要确认计算节点能够访问，
+不能只确认登录节点上的gvim可以打开。
+十二、分步与分区编译
+
+make com不再由单条vcs命令同时完成分析和elaboration，而是按依赖顺序执行：
+
+1. make com_vhdl
+   使用vhdlan分析sim/filelist/vhdl.f，逻辑库为WORK。
+   日志为output/log/vhdlan_analysis.log。
+
+2. make com_rtl
+   使用vlogan分析sim/filelist/rtl.f，逻辑库为RTLLIB。
+   日志为output/log/vlogan_rtl_analysis.log。
+
+3. make com_tb
+   先用一次无用户源文件的vlogan -ntb_opts uvm-1.2装载UVM，再分析SVT VIP package和sim/filelist/tb.f，逻辑库均为TBLIB。
+   日志为output/log/vlogan_uvm_analysis.log和output/log/vlogan_tb_analysis.log。
+
+4. make elaborate
+   使用vcs读取WORK、RTLLIB和TBLIB完成elaboration，并显式链接$(VCS_HOME)/etc/uvm-1.2/src/dpi/uvm_dpi.cc。
+   日志为output/log/vcs_elaboration.log。
+   VCS分区数据保存在output/csrc/partitionlib。
+
+make com会自动依次执行以上阶段。也可以单独执行阶段目标定位问题。
+
+RTL和testbench使用不同逻辑库。只修改验证环境时，RTLLIB中的RTL分析结果可以保留，
+vlogan和VCS能够利用已有分析库及partitionlib减少重复工作。
+
+sim/synopsys_sim.setup中的映射为：
+
+WORK映射到sim/work
+RTLLIB映射到sim/rtl_work
+TBLIB映射到sim/tb_work
+
+make clean会删除三个物理库、partitionlib、simv和全部output中间文件。
+十三、makefile目标简化
+
+makefile中的com、com_vhdl、com_rtl、com_tb、elaborate、run和all目标只进行
+依赖组织、参数拼接和工具调用，不再调用任何编译辅助脚本。
+
+默认编译输入为：
+VHDL_ARGS=-f sim/filelist/vhdl.f
+RTL_ARGS=-f sim/filelist/rtl.f
+TB_ARGS=-f sim/filelist/tb.f
+
+需要组合多个filelist时，可在sim目录直接覆盖参数，例如：
+make com_vhdl VHDL_ARGS="-f /path/vhdl_top.f -f /path/vhdl_ip.f"
+make com_rtl RTL_ARGS="-f /path/rtl_top.f -f /path/rtl_ip.f"
+make com_tb TB_ARGS="-f /path/tb.f -f /path/tests.f"
+
+参数整体不能写入某个filelist路径变量并被双引号包成一个文件名；每个-f及其路径必须作为独立命令参数传给编译器。
+SVT目录和package缺失时由vlogan直接报告实际失败路径。
+
+vlogan只有RTL和TB两个分析分区：
+RTL使用RTLLIB
+TB、UVM和VIP使用TBLIB
+
+TB的vlogan分析阶段不读取RTLLIB和WORK，避免RTLLIB cannot be opened for reading。
+RTLLIB和WORK只在vcs elaboration阶段通过-liblist选项引用。
+十四、顶层逻辑库搜索
+
+makefile显式导出：
+
+SYNOPSYS_SIM_SETUP等于sim/synopsys_sim.setup的绝对路径
+
+vcs elaboration使用以下库顺序：
+
+TBLIB.tb_top -liblist TBLIB+RTLLIB+WORK
+
+TBLIB.tb_top明确指定顶层所在逻辑库；-liblist依次从TBLIB、RTLLIB和WORK解析下层设计单元。
+这样可以避免VCS只显示liblist: DEFAULT并报告top module/entity not found。
+
+若仍然找不到顶层，应先查看vlogan_tb_analysis.log，确认tb_top已经成功分析到TBLIB。

@@ -1,0 +1,79 @@
+gentb脚本操作指南
+
+该环境已经生成 DUT 例化。
+
+编译和仿真
+
+cd sim
+make com
+make run
+make verdi
+
+常用开关：
+
+make com cov=on xprop=on fsdb=on
+make run seed=123 cov=on fsdb=on
+make verdi fsdb=on seed=123
+
+支持的变量：
+
+cov=on/off：打开或关闭VCS覆盖率
+xprop=on/off：打开或关闭VCS xprop
+fsdb=on/off：打开或关闭FSDB波形
+seed=<num>：设置仿真随机种子
+TEST=<name>：设置UVM test名称
+
+
+SVT VIP设置
+
+该环境使用 Synopsys DesignWare SVT AMBA VIP 支持 AXI/AHB/APB。
+执行make com之前需要设置DESIGNWARE_HOME。
+
+export DESIGNWARE_HOME=/path/to/designware
+
+默认生成路径：
+
+$(DESIGNWARE_HOME)/vip/svt/amba_svt/V-2023.09/sverilog/include
+
+如果安装版本或路径不同，可以覆盖 VIP 版本或路径：
+
+make com AMBA_SVT_VER=V-2023.09
+make com AMBA_SVT_HOME=/path/to/amba_svt/V-2023.09
+
+
+重新生成
+
+使用源 xlsx 重新生成该环境：
+
+python gentb.py -i spec.xlsx -n autotb -d top.sv --force
+
+额外RTL与VHDL设计文件
+
+用户自行把额外RTL文件加入sim/filelist/rtl.f，
+把VHDL文件加入sim/filelist/vhdl.f。
+makefile直接调用vhdlan、vlogan和vcs，不再依赖sim/scripts辅助脚本。
+默认从三个filelist读取输入，也可通过VHDL_ARGS、RTL_ARGS和TB_ARGS覆盖编译输入。
+
+make com按以下顺序执行分步编译：
+vhdlan分析VHDL到WORK；
+vlogan分析RTL到RTLLIB；
+vlogan先独立装载UVM 1.2，再分析VIP和testbench到TBLIB；
+vcs执行elaboration并把分区数据保存到output/csrc/partitionlib。
+
+阶段日志分别是vhdlan_analysis.log、vlogan_rtl_analysis.log、vlogan_uvm_analysis.log、
+vlogan_tb_analysis.log和vcs_elaboration.log。vcs显式链接UVM 1.2的uvm_dpi.cc。
+
+makefile显式导出sim/synopsys_sim.setup。VCS elaboration搜索TBLIB、RTLLIB和WORK，
+避免顶层只在DEFAULT库中查找而报告top module/entity not found。
+
+DUT连接来源
+
+-d只解析DUT顶层module名称，不扫描端口。
+自定义接口端口使用xlsx同名sheet的NAME列；
+AXI、AHB、APB端口使用SVT协议标准信号。
+
+VHDL编译参数
+
+com_vhdl直接调用vhdlan，默认参数为-f sim/filelist/vhdl.f。
+多个VHDL filelist可通过VHDL_ARGS="-f /path/a.f -f /path/b.f"传入。
+filelist中的路径和换行格式由用户维护，避免BOM、CRLF尾部字符和错误引号。

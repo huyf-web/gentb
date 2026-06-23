@@ -1,0 +1,123 @@
+生成环境结构说明
+
+一、顶层目录
+
+gentb.py生成的环境目录默认名为autotb，也可以通过-n参数指定。
+
+生成后的主要目录如下：
+
+env
+output
+ral
+sim
+tb
+tc
+
+另外，根目录下会生成Makefile和README.txt，便于直接执行make com、make run、
+make verdi。
+
+二、env目录
+
+env目录用于存放UVM环境结构文件，包括：
+
+autotb_cfg.sv：环境配置对象
+autotb_env.sv：顶层UVM env
+autotb_refmodel.sv：refmodel占位框架
+autotb_scoreboard.sv：scoreboard占位框架
+autotb_svt_vip_env.sv：使用AXI、AHB、APB时生成的SVT VIP wrapper env
+vip目录：使用SVT VIP时生成VIP集成说明
+
+三、output目录
+
+output目录用于存放仿真输出文件，内部约定如下：
+
+output/cov：覆盖率输出目录
+output/csrc：VCS编译生成的中间文件目录
+output/log：编译和仿真log目录
+output/wave：波形文件目录
+
+四、ral目录
+
+ral目录用于存放寄存器模型文件。
+
+当前脚本会生成基础占位文件，后续可以在该目录中加入UVM RAL模型。
+
+五、sim目录
+
+sim目录用于存放仿真相关文件，包括：
+
+sim/filelist/rtl.f：DUT RTL filelist
+sim/filelist/tb.f：testbench filelist
+sim/filelist/vhdl.f：VHDL源文件列表
+sim/synopsys_sim.setup：WORK、RTLLIB、TBLIB逻辑库映射
+
+sim/makefile会读取sim/filelist下面的filelist进行编译。用户自行把额外RTL加入rtl.f，把VHDL加入vhdl.f，脚本不自动复制这些附加设计文件。所有make命令都在sim目录执行。
+
+六、tb目录
+
+tb目录用于存放顶层testbench相关文件，包括：
+
+tb/tb_top.sv：仿真顶层，包含时钟复位、接口例化、按xlsx信号定义生成的可选DUT例化和UVM启动入口
+tb/interfaces：时钟复位接口和自定义协议接口
+tb/pkg/autotb_pkg.sv：UVM package，负责import UVM、SVT VIP package并include环境类
+
+注意：AXI、AHB、APB接口不在tb/interfaces中生成，因为这些协议由SVT VIP提供。
+
+七、tc目录
+
+tc目录用于存放测试用例，包括：
+
+autotb_base_test.sv：基础test
+autotb_smoke_test.sv：基础smoke test
+
+八、SVT VIP集成
+
+当xlsx中使用AXI、AHB、APB时，Makefile会集成以下SVT VIP package：
+
+svt_axi.uvm.pkg
+svt_ahb.uvm.pkg
+svt_apb.uvm.pkg
+
+默认查找路径为：
+
+$(DESIGNWARE_HOME)/vip/svt/amba_svt/V-2023.09/sverilog/include
+
+实际只会编译xlsx中用到的协议对应的VIP package。
+
+
+
+
+九、VHDL混合编译
+
+用户自行将VHDL路径加入sim/filelist/vhdl.f。VHDL由vhdlan分析到WORK，RTL和testbench由vlogan分别分析到RTLLIB和TBLIB，最后由VCS完成混合语言elaboration。com_vhdl直接把VHDL_ARGS传给vhdlan；调用该目标时必须提供有效的VHDL filelist或源文件参数。
+
+
+十、DUT连接来源
+
+-d只用于取得DUT顶层module名称并复制该顶层文件。脚本不解析DUT端口列表。
+自定义接口端口来自xlsx同名sheet的NAME列，AXI、AHB、APB端口来自SVT协议标准信号表。
+因此xlsx是DUT与testbench之间的接口契约，生成过程不依赖DUT端口扫描和后缀猜测。
+十一、分步编译结构
+
+WORK保存vhdlan产生的VHDL分析库。
+RTLLIB保存vlogan产生的RTL分析库。
+TBLIB保存vlogan产生的UVM、VIP和testbench分析库。
+output/csrc/partitionlib保存VCS elaboration的分区编译数据。
+
+编译阶段使用独立日志：
+output/log/vhdlan_analysis.log
+output/log/vlogan_rtl_analysis.log
+output/log/vlogan_tb_analysis.log
+output/log/vcs_elaboration.log
+
+独立RTLLIB和TBLIB用于减少只修改验证环境时对RTL的重复分析。
+十二、makefile职责边界
+
+makefile直接调用vhdlan、vlogan和vcs，不依赖sim/scripts辅助脚本。
+VHDL_ARGS、RTL_ARGS和TB_ARGS默认引用各自filelist，也可以在make命令行覆盖为多个-f参数。
+vhdlan只有WORK一个设计库；只有vlogan区分RTLLIB和TBLIB。
+十三、顶层搜索顺序
+
+makefile通过SYNOPSYS_SIM_SETUP固定使用sim目录中的逻辑库映射。
+VCS elaboration依次搜索TBLIB、RTLLIB和WORK。
+tb_top位于TBLIB，DUT位于RTLLIB，VHDL设计实体位于WORK。

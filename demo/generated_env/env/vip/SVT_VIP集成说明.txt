@@ -1,0 +1,18 @@
+SVT VIP集成说明
+
+gentb.py使用Synopsys DesignWare SVT AMBA VIP支持AXI、AHB、APB。
+脚本不会生成自研AXI、AHB、APB协议agent。
+
+生成的Makefile会在编译testbench package之前编译所需的uvm.pkg文件，
+并加入+incdir+$(AMBA_SVT_INC)。
+
+使用的VIP package如下：
+
+APB: package文件=svt_apb.uvm.pkg, package名=svt_apb_uvm_pkg
+
+默认路径：
+
+$(DESIGNWARE_HOME)/vip/svt/amba_svt/V-2023.09/sverilog/include
+
+如果本地SVT VIP安装中提供了项目定制的interface wrapper或example env，
+可以在tb/tb_top.sv和env/autotb_env.sv中按生成的agent名称继续连接。
